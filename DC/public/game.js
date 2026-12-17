@@ -1,428 +1,462 @@
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js";
-
-const container = document.querySelector("#game");
-const status = document.querySelector("#status");
-const errorBox = document.querySelector("#error");
-
-if (!container) {
-  throw new Error('Không tìm thấy phần tử #game trong public/index.html');
-}
-
-// Scene, camera, renderer
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9ba9b0);
-scene.fog = new THREE.Fog(0x9ba9b0, 24, 75);
-
-const camera = new THREE.PerspectiveCamera(
-  48,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  200
-);
-
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
-container.appendChild(renderer.domElement);
-
-// Ánh sáng
-scene.add(new THREE.HemisphereLight(0xe6f0ff, 0x38342d, 2));
-
-const keyLight = new THREE.DirectionalLight(0xffe1b5, 3.2);
-keyLight.position.set(-7, 12, 7);
-keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(2048, 2048);
-scene.add(keyLight);
-
-const fillLight = new THREE.DirectionalLight(0x8fb5d5, 1.2);
-fillLight.position.set(7, 5, -5);
-scene.add(fillLight);
-
-// Vật liệu, hình khối
-function material(color, roughness = 0.8, metalness = 0) {
-  return new THREE.MeshStandardMaterial({
-    color,
-    roughness,
-    metalness
-  });
-}
-
-function addMesh(parent, geometry, mat, position, rotation = [0, 0, 0]) {
-  const mesh = new THREE.Mesh(geometry, mat);
-  mesh.position.set(...position);
-  mesh.rotation.set(...rotation);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-}
-
-function box(parent, size, mat, position, rotation = [0, 0, 0]) {
-  return addMesh(
-    parent,
-    new THREE.BoxGeometry(...size),
-    mat,
-    position,
-    rotation
-  );
-}
-
-function sphere(parent, size, mat, position, segments = 20) {
-  const mesh = addMesh(
-    parent,
-    new THREE.SphereGeometry(1, segments, 16),
-    mat,
-    position
-  );
-  mesh.scale.set(...size);
-  return mesh;
-}
-
-function cylinder(parent, top, bottom, height, mat, position, segments = 12) {
-  return addMesh(
-    parent,
-    new THREE.CylinderGeometry(top, bottom, height, segments),
-    mat,
-    position
-  );
-}
-
-function capsule(parent, radius, length, mat, position, rotation = [0, 0, 0]) {
-  return addMesh(
-    parent,
-    new THREE.CapsuleGeometry(radius, length, 5, 10),
-    mat,
-    position,
-    rotation
-  );
-}
-
-// Mặt đất
-const groundMat = material(0x59614c);
-const ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(120, 120),
-  groundMat
-);
-ground.rotation.x = -Math.PI / 2;
-ground.position.y = -0.06;
-ground.receiveShadow = true;
-scene.add(ground);
-
-// Đường đất
-const path = new THREE.Mesh(
-  new THREE.PlaneGeometry(5, 100),
-  material(0x776b57)
-);
-path.rotation.x = -Math.PI / 2;
-path.position.set(0, -0.035, -7);
-path.receiveShadow = true;
-scene.add(path);
-
-// Đá rải trên đường
-const stoneMat = material(0x999183);
-for (let i = 0; i < 32; i++) {
-  const stone = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(0.2 + Math.random() * 0.12, 0),
-    stoneMat
-  );
-  stone.position.set(
-    (Math.random() - 0.5) * 3.6,
-    0.04,
-    12 - i * 1.25
-  );
-  stone.rotation.set(Math.random(), Math.random(), Math.random());
-  stone.castShadow = true;
-  scene.add(stone);
-}
-
-// Cây phong cách fantasy trưởng thành
-function createTree(x, z, scale = 1) {
-  const tree = new THREE.Group();
-  tree.position.set(x, 0, z);
-  tree.scale.setScalar(scale);
-
-  const bark = material(0x493b31);
-  const leaves = material(0x344d3c);
-
-  cylinder(tree, 0.22, 0.34, 2.7, bark, [0, 1.35, 0], 9);
-
-  const crown1 = addMesh(
-    tree,
-    new THREE.ConeGeometry(1.45, 3.2, 8),
-    leaves,
-    [0, 3.2, 0]
-  );
-  crown1.rotation.y = 0.2;
-
-  const crown2 = addMesh(
-    tree,
-    new THREE.ConeGeometry(1.08, 2.6, 8),
-    material(0x415b43),
-    [0, 4.25, 0]
-  );
-  crown2.rotation.y = 0.5;
-
-  scene.add(tree);
-}
-
-for (let i = 0; i < 28; i++) {
-  const side = i % 2 === 0 ? -1 : 1;
-  createTree(
-    side * (5 + Math.random() * 7),
-    15 - i * 1.8,
-    0.8 + Math.random() * 0.65
-  );
-}
-
-// Đá lớn hai bên khung cảnh
-const rockMat = material(0x555650);
-for (let i = 0; i < 14; i++) {
-  const side = i % 2 ? 1 : -1;
-  const rock = new THREE.Mesh(
-    new THREE.DodecahedronGeometry(0.8 + Math.random() * 0.9, 1),
-    rockMat
-  );
-
-  rock.position.set(side * (7 + Math.random() * 5), 0.3, 8 - i * 2.8);
-  rock.scale.y = 0.65 + Math.random() * 0.5;
-  rock.rotation.set(Math.random(), Math.random(), Math.random());
-  rock.castShadow = true;
-  rock.receiveShadow = true;
-  scene.add(rock);
-}
-
-// Tạo hiệp sĩ
-function createKnight() {
-  const root = new THREE.Group();
-  root.name = "Knight";
-
-  const armor = material(0x59636a, 0.34, 0.72);
-  const darkArmor = material(0x303940, 0.4, 0.6);
-  const leather = material(0x47352b, 0.82);
-  const skin = material(0xb98667, 0.9);
-  const cloth = material(0x6a2928, 0.86);
-  const gold = material(0xa98143, 0.35, 0.72);
-
-  // Hông và áo giáp
-  box(root, [0.58, 0.35, 0.38], darkArmor, [0, 1.25, 0]);
-  box(root, [0.86, 0.92, 0.48], armor, [0, 1.91, 0]);
-
-  // Áo vải phía sau
-  const cape = box(root, [0.76, 1.35, 0.12], cloth, [0, 1.72, -0.34]);
-  cape.rotation.x = -0.09;
-
-  // Viền áo giáp trước ngực
-  box(root, [0.09, 0.78, 0.045], gold, [0, 1.9, 0.253]);
-  box(root, [0.62, 0.075, 0.05], gold, [0, 2.17, 0.25]);
-
-  // Cổ
-  cylinder(root, 0.16, 0.18, 0.22, darkArmor, [0, 2.42, 0]);
-
-  // Đầu và tóc
-  sphere(root, [0.27, 0.34, 0.26], skin, [0, 2.77, 0]);
-  sphere(root, [0.29, 0.14, 0.27], darkArmor, [0, 3.02, -0.01]);
-
-  // Mũ giáp và sống mũi
-  sphere(root, [0.31, 0.3, 0.29], armor, [0, 2.91, 0.02]);
-  box(root, [0.34, 0.08, 0.28], darkArmor, [0, 2.77, 0.11]);
-  box(root, [0.07, 0.24, 0.08], gold, [0, 2.78, 0.26]);
-
-  // Vai
-  sphere(root, [0.3, 0.25, 0.28], darkArmor, [-0.57, 2.28, 0]);
-  sphere(root, [0.3, 0.25, 0.28], darkArmor, [0.57, 2.28, 0]);
-
-  // Tay
-  capsule(root, 0.12, 0.52, armor, [-0.65, 1.82, 0], [0, 0, -0.18]);
-  capsule(root, 0.12, 0.52, armor, [0.65, 1.82, 0], [0, 0, 0.18]);
-  sphere(root, [0.14, 0.13, 0.14], leather, [-0.72, 1.48, 0.03]);
-  sphere(root, [0.14, 0.13, 0.14], leather, [0.72, 1.48, 0.03]);
-
-  // Đai
-  box(root, [0.65, 0.13, 0.43], leather, [0, 1.38, 0]);
-  box(root, [0.16, 0.17, 0.08], gold, [0, 1.38, 0.24]);
-
-  // Chân
-  capsule(root, 0.16, 0.52, darkArmor, [-0.2, 0.79, 0], [0, 0, 0.03]);
-  capsule(root, 0.16, 0.52, darkArmor, [0.2, 0.79, 0], [0, 0, -0.03]);
-  box(root, [0.31, 0.18, 0.48], leather, [-0.2, 0.35, 0.08]);
-  box(root, [0.31, 0.18, 0.48], leather, [0.2, 0.35, 0.08]);
-
-  // Kiếm tay phải
-  const sword = new THREE.Group();
-  sword.position.set(0.82, 1.36, 0.08);
-  sword.rotation.z = -0.18;
-
-  box(sword, [0.1, 0.92, 0.045], material(0xc7d0d1, 0.23, 0.85), [0, 0.55, 0]);
-  box(sword, [0.42, 0.09, 0.09], gold, [0, 0.12, 0]);
-  cylinder(sword, 0.055, 0.055, 0.34, leather, [0, -0.08, 0], 8);
-  sphere(sword, [0.09, 0.09, 0.09], gold, [0, -0.27, 0]);
-
-  root.add(sword);
-  root.userData.sword = sword;
-
-  // Khiên tay trái
-  const shield = new THREE.Group();
-  shield.position.set(-0.88, 1.77, 0.13);
-  shield.rotation.y = -0.12;
-
-  const shieldBody = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.43, 0.36, 0.16, 8),
-    darkArmor
-  );
-  shieldBody.rotation.x = Math.PI / 2;
-  shield.add(shieldBody);
-
-  const shieldMark = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.25, 0.25, 0.18, 8),
-    cloth
-  );
-  shieldMark.rotation.x = Math.PI / 2;
-  shieldMark.position.z = 0.01;
-  shield.add(shieldMark);
-
-  const shieldBoss = new THREE.Mesh(
-    new THREE.SphereGeometry(0.11, 12, 8),
-    gold
-  );
-  shieldBoss.position.z = 0.12;
-  shield.add(shieldBoss);
-  root.add(shield);
-
-  scene.add(root);
-  return root;
-}
-
-// Tạo quái dạng chiến binh
-function createEnemy() {
-  const root = new THREE.Group();
-  root.name = "Enemy";
-
-  const body = material(0x4d403b, 0.78);
-  const armor = material(0x44383e, 0.42, 0.48);
-  const bone = material(0x9b8870, 0.8);
-  const eye = new THREE.MeshStandardMaterial({
-    color: 0xe64325,
-    emissive: 0x801400,
-    emissiveIntensity: 1.4
-  });
-
-  // Thân
-  sphere(root, [0.67, 0.72, 0.43], body, [0, 1.63, 0]);
-  box(root, [0.72, 0.18, 0.48], armor, [0, 1.18, 0]);
-
-  // Đầu
-  sphere(root, [0.43, 0.46, 0.37], body, [0, 2.47, 0.04]);
-  addMesh(root, new THREE.ConeGeometry(0.16, 0.65, 7), bone, [-0.3, 2.92, 0], [0, 0, 0.48]);
-  addMesh(root, new THREE.ConeGeometry(0.16, 0.65, 7), bone, [0.3, 2.92, 0], [0, 0, -0.48]);
-
-  sphere(root, [0.09, 0.07, 0.045], eye, [-0.17, 2.5, 0.36]);
-  sphere(root, [0.09, 0.07, 0.045], eye, [0.17, 2.5, 0.36]);
-
-  // Tay, chân
-  capsule(root, 0.18, 0.62, body, [-0.72, 1.66, 0], [0, 0, -0.3]);
-  capsule(root, 0.18, 0.62, body, [0.72, 1.66, 0], [0, 0, 0.3]);
-  capsule(root, 0.19, 0.46, armor, [-0.23, 0.69, 0], [0, 0, 0.04]);
-  capsule(root, 0.19, 0.46, armor, [0.23, 0.69, 0], [0, 0, -0.04]);
-
-  // Chùy
-  const club = new THREE.Group();
-  club.position.set(0.98, 1.18, 0.1);
-  club.rotation.z = -0.35;
-  cylinder(club, 0.07, 0.1, 1.2, leather, [0, 0.36, 0]);
-  sphere(club, [0.27, 0.32, 0.27], bone, [0, 1.02, 0]);
-  root.add(club);
-
-  scene.add(root);
-  return root;
-}
-
-const player = createKnight();
-player.position.set(0, 0, 4);
-
-const enemy = createEnemy();
-enemy.position.set(2.7, 0, -4);
-enemy.rotation.y = -0.3;
-
-// Camera
-camera.position.set(0, 6.2, 12);
-camera.lookAt(0, 1.3, 0);
-
-status.textContent = "Game đã tải — dùng WASD hoặc phím mũi tên để di chuyển.";
-
-// Điều khiển
-const keys = new Set();
-let attackTime = 0;
-
-window.addEventListener("keydown", (event) => {
-  const key = event.key.toLowerCase();
-  keys.add(key);
-
-  if (key === " " && attackTime <= 0) {
-    attackTime = 0.35;
-  }
-});
-
-window.addEventListener("keyup", (event) => {
-  keys.delete(event.key.toLowerCase());
-});
-
-window.addEventListener("blur", () => keys.clear());
-
-// Animation
-const clock = new THREE.Clock();
-
-function animate() {
-  requestAnimationFrame(animate);
-
-  const delta = Math.min(clock.getDelta(), 0.05);
-  const moveSpeed = 3.2 * delta;
-
-  if (keys.has("w") || keys.has("arrowup")) player.position.z -= moveSpeed;
-  if (keys.has("s") || keys.has("arrowdown")) player.position.z += moveSpeed;
-  if (keys.has("a") || keys.has("arrowleft")) player.position.x -= moveSpeed;
-  if (keys.has("d") || keys.has("arrowright")) player.position.x += moveSpeed;
-
-  player.position.x = THREE.MathUtils.clamp(player.position.x, -10, 10);
-  player.position.z = THREE.MathUtils.clamp(player.position.z, -12, 16);
-
-  // Nhân vật luôn hướng về quái
-  player.rotation.y = Math.atan2(
-    enemy.position.x - player.position.x,
-    enemy.position.z - player.position.z
-  );
-
-  // Vung kiếm khi nhấn Space
-  if (attackTime > 0) {
-    attackTime -= delta;
-    player.userData.sword.rotation.x = Math.sin(attackTime * 18) * 0.75;
-    player.userData.sword.rotation.z = -0.18 - Math.sin(attackTime * 18) * 0.6;
-  } else {
-    player.userData.sword.rotation.x = 0;
-    player.userData.sword.rotation.z = -0.18;
+(() => {
+  "use strict";
+
+  const container = document.getElementById("game");
+  const status = document.getElementById("status");
+  const errorBox = document.getElementById("error");
+
+  function showError(message) {
+    if (status) status.textContent = "Không khởi tạo được game.";
+    if (errorBox) {
+      errorBox.hidden = false;
+      errorBox.textContent = message;
+    }
+    console.error(message);
   }
 
-  const cameraTarget = new THREE.Vector3(
-    player.position.x,
-    1.4,
-    player.position.z + 8
-  );
+  if (!container || !status) {
+    showError("Thiếu #game hoặc #status trong public/index.html.");
+    return;
+  }
 
-  camera.position.x += (player.position.x - camera.position.x) * 0.045;
-  camera.position.z += (cameraTarget.z - camera.position.z) * 0.045;
-  camera.lookAt(player.position.x, 1.3, player.position.z - 1.5);
+  try {
+    // Xóa canvas cũ khi trình duyệt tải lại script
+    container.querySelectorAll("canvas").forEach((canvas) => canvas.remove());
 
-  renderer.render(scene, camera);
-}
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("aria-label", "Game phiêu lưu fantasy");
+    container.prepend(canvas);
 
-window.addEventListener("resize", () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Trình duyệt không hỗ trợ Canvas 2D.");
 
-animate();
+    let width = 0;
+    let height = 0;
+    let pixelRatio = 1;
+    let lastTime = 0;
+    let attackTimer = 0;
+
+    const keys = new Set();
+    const player = { x: 0, y: 0, moving: false };
+    const enemy = { x: 0, y: 0 };
+
+    function resize() {
+      const rect = container.getBoundingClientRect();
+      width = Math.max(320, rect.width || window.innerWidth);
+      height = Math.max(240, rect.height || window.innerHeight);
+      pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.round(width * pixelRatio);
+      canvas.height = Math.round(height * pixelRatio);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+
+      player.x = width * 0.5;
+      player.y = height * 0.69;
+      enemy.x = width * 0.69;
+      enemy.y = height * 0.47;
+    }
+
+    function polygon(points, fill, stroke = null, lineWidth = 1) {
+      ctx.beginPath();
+      ctx.moveTo(points[0][0], points[0][1]);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i][0], points[i][1]);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+    }
+
+    function ellipse(x, y, rx, ry, color) {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+
+    function drawBackground(time) {
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0, "#788d98");
+      sky.addColorStop(0.48, "#b0aa91");
+      sky.addColorStop(0.49, "#555a4c");
+      sky.addColorStop(1, "#272d28");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, width, height);
+
+      // Sương mù ở chân trời
+      const fog = ctx.createLinearGradient(0, height * 0.32, 0, height * 0.7);
+      fog.addColorStop(0, "rgba(208, 207, 187, 0)");
+      fog.addColorStop(1, "rgba(208, 207, 187, 0.26)");
+      ctx.fillStyle = fog;
+      ctx.fillRect(0, height * 0.3, width, height * 0.45);
+
+      // Đường đất dẫn vào xa
+      polygon(
+        [
+          [width * 0.42, height * 0.43],
+          [width * 0.57, height * 0.43],
+          [width * 0.86, height],
+          [width * 0.12, height]
+        ],
+        "#68604e"
+      );
+
+      // Vệt sáng trên đường
+      polygon(
+        [
+          [width * 0.485, height * 0.46],
+          [width * 0.51, height * 0.46],
+          [width * 0.58, height],
+          [width * 0.43, height]
+        ],
+        "rgba(176, 157, 121, 0.18)"
+      );
+
+      // Cây rừng hai bên đường
+      for (let i = 0; i < 18; i++) {
+        const z = i / 18;
+        const y = height * (0.39 + z * 0.45);
+        const spread = 0.31 + z * 0.42;
+        const side = i % 2 === 0 ? -1 : 1;
+        const x = width * (0.5 + side * spread);
+        const scale = 0.25 + z * 1.05;
+
+        drawTree(x, y, scale, i);
+      }
+
+      // Hạt bụi nhẹ
+      for (let i = 0; i < 24; i++) {
+        const x = ((i * 137.5 + time * 0.006) % width);
+        const y = height * (0.25 + ((i * 53) % 60) / 100);
+        ctx.fillStyle = "rgba(232, 218, 177, 0.22)";
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+
+    function drawTree(x, y, scale, variant) {
+      const trunkW = 11 * scale;
+      const trunkH = 66 * scale;
+
+      // Thân cây
+      polygon(
+        [
+          [x - trunkW, y],
+          [x + trunkW, y],
+          [x + trunkW * 0.58, y - trunkH],
+          [x - trunkW * 0.5, y - trunkH]
+        ],
+        "#41372e"
+      );
+
+      // Tán cây nhiều lớp
+      const colors = ["#26382f", "#304236", "#3b4938"];
+      for (let layer = 0; layer < 3; layer++) {
+        const crownY = y - trunkH - layer * 24 * scale;
+        const r = (43 - layer * 5) * scale;
+        polygon(
+          [
+            [x, crownY - 62 * scale],
+            [x - r, crownY + 8 * scale],
+            [x + r, crownY + 8 * scale]
+          ],
+          colors[(variant + layer) % colors.length]
+        );
+      }
+    }
+
+    function drawKnight(x, y, scale, time) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      const walk = player.moving ? Math.sin(time * 0.012) * 5 : 0;
+
+      // Bóng dưới chân
+      ellipse(0, 4, 35, 10, "rgba(0, 0, 0, 0.36)");
+
+      // Áo choàng
+      polygon(
+        [
+          [-17, -88],
+          [18, -88],
+          [27, -24],
+          [5, -10],
+          [-29, -25]
+        ],
+        "#682d2c",
+        "#3d2423",
+        2
+      );
+
+      // Chân và ủng
+      polygon(
+        [
+          [-15, -38],
+          [-1, -38],
+          [-4 + walk, -5],
+          [-20 + walk, -5]
+        ],
+        "#30383c"
+      );
+      polygon(
+        [
+          [4, -38],
+          [18, -38],
+          [20 - walk, -5],
+          [5 - walk, -5]
+        ],
+        "#252c31"
+      );
+      polygon([[-24 + walk, -7], [-3 + walk, -7], [-1, 0], [-27, 0]], "#322a25");
+      polygon([[4 - walk, -7], [24 - walk, -7], [28, 0], [3, 0]], "#322a25");
+
+      // Thân giáp
+      polygon(
+        [
+          [-25, -109],
+          [25, -109],
+          [31, -55],
+          [18, -37],
+          [-18, -37],
+          [-31, -55]
+        ],
+        "#69747a",
+        "#283136",
+        3
+      );
+
+      // Mảng giáp trước
+      polygon(
+        [
+          [-17, -101],
+          [17, -101],
+          [21, -61],
+          [0, -52],
+          [-21, -61]
+        ],
+        "#879096",
+        "#41494d",
+        2
+      );
+      polygon([[-3, -100], [3, -100], [3, -57], [-3, -57]], "#a8884b");
+
+      // Vai
+      ellipse(-29, -103, 14, 13, "#505b60");
+      ellipse(29, -103, 14, 13, "#505b60");
+
+      // Tay
+      ctx.save();
+      ctx.translate(-33, -82);
+      ctx.rotate(-0.17);
+      polygon([[-8, -5], [8, -5], [10, 30], [-7, 30]], "#58646a", "#30383c", 2);
+      ctx.restore();
+
+      ctx.save();
+      ctx.translate(32, -82);
+      ctx.rotate(0.18);
+      polygon([[-8, -5], [8, -5], [10, 30], [-7, 30]], "#58646a", "#30383c", 2);
+      ctx.restore();
+
+      // Đầu
+      ellipse(0, -128, 18, 22, "#b58b71");
+
+      // Mũ giáp
+      polygon(
+        [
+          [-21, -132],
+          [-17, -151],
+          [0, -161],
+          [17, -151],
+          [22, -132],
+          [12, -127],
+          [-12, -127]
+        ],
+        "#68747a",
+        "#30393e",
+        3
+      );
+      polygon([[-17, -133], [17, -133], [11, -126], [-11, -126]], "#252d31");
+      polygon([[-2, -151], [2, -151], [2, -130], [-2, -130]], "#b18c4f");
+
+      // Khiên bên trái
+      polygon(
+        [
+          [-48, -102],
+          [-25, -111],
+          [-21, -78],
+          [-35, -61],
+          [-50, -79]
+        ],
+        "#343e43",
+        "#b08b4e",
+        3
+      );
+      polygon([[-40, -99], [-30, -103], [-29, -82], [-36, -74]], "#722d2b");
+
+      // Kiếm bên phải
+      ctx.save();
+      ctx.translate(42, -72);
+      ctx.rotate(-0.22 + (attackTimer > 0 ? -0.9 : 0));
+      polygon([[-3, -47], [3, -47], [4, 14], [-4, 14]], "#c7c9c4", "#727977", 1);
+      polygon([[-13, 9], [13, 9], [12, 14], [-12, 14]], "#b08b4e");
+      polygon([[-3, 13], [3, 13], [3, 31], [-3, 31]], "#47362d");
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function drawEnemy(x, y, scale, time) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      const sway = Math.sin(time * 0.002) * 2;
+
+      ellipse(0, 3, 37, 9, "rgba(0, 0, 0, 0.34)");
+
+      // Chân
+      polygon([[-18, -42], [-2, -42], [-7, -2], [-24, -2]], "#393333");
+      polygon([[4, -42], [20, -42], [25, -2], [8, -2]], "#393333");
+
+      // Thân quái
+      polygon(
+        [
+          [-29, -103],
+          [27, -103],
+          [36, -52],
+          [18, -34],
+          [-18, -34],
+          [-36, -54]
+        ],
+        "#56463e",
+        "#302a28",
+        3
+      );
+
+      // Giáp vai
+      ellipse(-31, -94, 15, 13, "#51434a");
+      ellipse(31, -94, 15, 13, "#51434a");
+
+      // Đầu
+      ellipse(sway, -125, 24, 25, "#625047");
+
+      // Sừng
+      polygon([[-20, -143], [-32, -174], [-9, -150]], "#b39b78");
+      polygon([[12, -150], [32, -175], [22, -139]], "#b39b78");
+
+      // Mắt phát sáng
+      ellipse(-9 + sway, -128, 4.5, 3.5, "#ff593d");
+      ellipse(9 + sway, -128, 4.5, 3.5, "#ff593d");
+
+      // Chùy
+      ctx.save();
+      ctx.translate(40, -64);
+      ctx.rotate(0.22 + Math.sin(time * 0.002) * 0.05);
+      polygon([[-4, -30], [4, -30], [5, 16], [-5, 16]], "#49372b");
+      ellipse(0, -39, 12, 14, "#a2947a");
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function drawHealthBar() {
+      const barWidth = 170;
+      const x = width - barWidth - 22;
+      const y = 22;
+
+      ctx.fillStyle = "rgba(15, 17, 16, 0.76)";
+      ctx.fillRect(x - 10, y - 10, barWidth + 20, 42);
+
+      ctx.fillStyle = "#3b2523";
+      ctx.fillRect(x, y, barWidth, 10);
+
+      ctx.fillStyle = "#a84235";
+      ctx.fillRect(x, y, barWidth * 0.82, 10);
+
+      ctx.strokeStyle = "rgba(226, 202, 151, 0.75)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x, y, barWidth, 10);
+
+      ctx.fillStyle = "#eee3ce";
+      ctx.font = "12px Arial";
+      ctx.textAlign = "right";
+      ctx.fillText("HIỆP SĨ  •  HP", x + barWidth, y + 27);
+      ctx.textAlign = "left";
+    }
+
+    function render(time) {
+      const dt = Math.min((time - lastTime) / 1000 || 0, 0.05);
+      lastTime = time;
+
+      const speed = 220 * dt;
+      player.moving = false;
+
+      if (keys.has("w") || keys.has("arrowup")) {
+        player.y -= speed;
+        player.moving = true;
+      }
+      if (keys.has("s") || keys.has("arrowdown")) {
+        player.y += speed;
+        player.moving = true;
+      }
+      if (keys.has("a") || keys.has("arrowleft")) {
+        player.x -= speed;
+        player.moving = true;
+      }
+      if (keys.has("d") || keys.has("arrowright")) {
+        player.x += speed;
+        player.moving = true;
+      }
+
+      player.x = Math.max(45, Math.min(width - 45, player.x));
+      player.y = Math.max(height * 0.48, Math.min(height * 0.89, player.y));
+      attackTimer = Math.max(0, attackTimer - dt);
+
+      drawBackground(time);
+
+      // Vẽ quái phía sau người chơi
+      drawEnemy(enemy.x, enemy.y, Math.max(0.72, height / 850), time);
+
+      // Nhân vật lớn hơn khi ở gần camera
+      const playerScale = Math.max(0.82, Math.min(1.32, height / 690));
+      drawKnight(player.x, player.y, playerScale, time);
+
+      drawHealthBar();
+
+      requestAnimationFrame(render);
+    }
+
+    window.addEventListener("keydown", (event) => {
+      const key = event.key.toLowerCase();
+      if (
+        ["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)
+      ) {
+        event.preventDefault();
+      }
+
+      keys.add(key);
+      if (key === " " && attackTimer <= 0) attackTimer = 0.35;
+    });
+
+    window.addEventListener("keyup", (event) => {
+      keys.delete(event.key.toLowerCase());
+    });
+
+    window.addEventListener("blur", () => keys.clear());
+    window.addEventListener("resize", resize);
+
+    resize();
+    status.textContent = "Game đã sẵn sàng — WASD để di chuyển, Space để tấn công.";
+    requestAnimationFrame(render);
+  } catch (error) {
+    showError(`Lỗi khởi tạo: ${error.message}`);
+  }
+})();
