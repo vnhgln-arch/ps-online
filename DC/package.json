@@ -1,9 +1,8 @@
 {
-  "name": "huyen-thoai-game",
+  "name": "dc-3d-game",
   "version": "1.0.0",
   "private": true,
-  "description": "Game nhập vai 3D",
-  "main": "server.js",
+  "description": "Game 3D đơn giản",
   "scripts": {
     "start": "node server.js",
     "build:models": "node scripts/generate-models.mjs"
